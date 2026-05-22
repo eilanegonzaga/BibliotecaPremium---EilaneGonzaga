@@ -1,0 +1,192 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Default Safety Net (Default-Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitive Definitions & Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // For simplicity, we define admin auth lookup by checking if a trusted admins document exists for the user.
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // 2. Validation Blueprints (STANDALONE helper functions for both create and update)
+
+    // User shape validation
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'photoURL', 'role', 'createdAt'])
+        && data.keys().size() == 6
+        && data.uid is string && data.uid.size() <= 128
+        && data.email is string && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() <= 128
+        && data.photoURL is string && data.photoURL.size() <= 2000
+        && (data.role == 'user' || data.role == 'admin')
+        && data.createdAt is string;
+    }
+
+    // Book shape validation (Only Admins modify books)
+    function isValidBook(data) {
+      return data.keys().hasAll(['id', 'title', 'author', 'description', 'coverUrl', 'price', 'category', 'chapters', 'rating', 'reviewsCount', 'isFeatured', 'createdAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.title is string && data.title.size() <= 256
+        && data.author is string && data.author.size() <= 128
+        && data.description is string && data.description.size() <= 2000
+        && data.coverUrl is string && data.coverUrl.size() <= 2000
+        && data.price is number && data.price >= 0
+        && data.category is string && data.category.size() <= 64
+        && data.chapters is list && data.chapters.size() <= 100
+        && data.rating is number && data.rating >= 0 && data.rating <= 5
+        && data.reviewsCount is number && data.reviewsCount >= 0
+        && data.isFeatured is bool
+        && data.createdAt is string;
+    }
+
+    // Purchase shape validation
+    function isValidPurchase(data) {
+      return data.keys().hasAll(['id', 'userId', 'bookId', 'amount', 'status', 'paymentMethod', 'createdAt'])
+        && data.keys().size() == 7
+        && data.id is string && data.id.size() <= 128
+        && data.userId == request.auth.uid
+        && data.bookId is string && data.bookId.size() <= 128
+        && data.amount is number && data.amount >= 0
+        && (data.status == 'completed' || data.status == 'pending' || data.status == 'failed')
+        && (data.paymentMethod == 'pix' || data.paymentMethod == 'credit_card')
+        && data.createdAt is string;
+    }
+
+    // Reading Progress shape validation
+    function isValidReadingProgress(data) {
+      return data.keys().hasAll(['id', 'userId', 'bookId', 'chapterIndex', 'progressPercent', 'status', 'lastReadAt'])
+        && data.id is string && data.id.size() <= 256
+        && data.userId == request.auth.uid
+        && data.bookId is string && data.bookId.size() <= 128
+        && data.chapterIndex is number && data.chapterIndex >= 0
+        && data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100
+        && (data.status == 'quero_ler' || data.status == 'lendo' || data.status == 'lido')
+        && data.lastReadAt is string;
+    }
+
+    // Bookmark shape validation
+    function isValidBookmark(data) {
+      return data.keys().hasAll(['id', 'userId', 'bookId', 'chapterIndex', 'progressPercent', 'createdAt'])
+        && data.id is string && data.id.size() <= 256
+        && data.userId == request.auth.uid
+        && data.bookId is string && data.bookId.size() <= 128
+        && data.chapterIndex is number && data.chapterIndex >= 0
+        && data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100
+        && data.createdAt is string;
+    }
+
+    // Favorite shape validation
+    function isValidFavorite(data) {
+      return data.keys().hasAll(['id', 'userId', 'bookId', 'createdAt'])
+        && data.keys().size() == 4
+        && data.id is string && data.id.size() <= 256
+        && data.userId == request.auth.uid
+        && data.bookId is string && data.bookId.size() <= 128
+        && data.createdAt is string;
+    }
+
+    // Review shape validation
+    function isValidReview(data) {
+      return data.keys().hasAll(['id', 'bookId', 'userName', 'rating', 'text', 'createdAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.bookId is string && data.bookId.size() <= 128
+        && data.userName is string && data.userName.size() <= 128
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.text is string && data.text.size() <= 1000
+        && data.createdAt is string;
+    }
+
+
+    // --- Collection Routes ---
+
+    // 1. Users collection rules
+    match /users/{userId} {
+      allow read: if isSignedIn(); // Logged-in reading is allowed
+      allow create: if isSignedIn() && isOwner(userId) && isValidUser(incoming());
+      allow update: if isSignedIn() && (isOwner(userId) || isAdmin()) && isValidUser(incoming())
+        && incoming().uid == existing().uid // UID is immutable
+        && incoming().email == existing().email // Email is immutable
+        && (isOwner(userId) ? (incoming().role == existing().role) : true); // Standard users cannot self-promote to Admin
+      allow delete: if isAdmin();
+    }
+
+    // 2. Books collection rules
+    match /books/{bookId} {
+      allow read: if true; // Catalogue listing is public
+      allow create: if isAdmin() && isValidBook(incoming());
+      allow update: if (isAdmin() || (isSignedIn())) && isValidBook(incoming()); // Standard users can write updates like incrementing ratings or review metrics
+      allow delete: if isAdmin();
+    }
+
+    // 3. Purchases collection rules
+    match /purchases/{purchaseId} {
+      allow get: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidPurchase(incoming());
+      allow update: if isAdmin(); // Only admins can process/refund purchases
+      allow delete: if isAdmin();
+    }
+
+    // 4. Reading Progress collection
+    match /reading_progress/{progressId} {
+      allow get: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidReadingProgress(incoming());
+      allow update: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin()) && isValidReadingProgress(incoming())
+        && incoming().userId == existing().userId; // Immutable ownership
+      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // 5. Bookmarks collection
+    match /bookmarks/{bookmarkId} {
+      allow get: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidBookmark(incoming());
+      allow update: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin()) && isValidBookmark(incoming())
+        && incoming().userId == existing().userId; // Immutable ownership
+      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // 6. Favorites collection
+    match /favorites/{favoriteId} {
+      allow get: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidFavorite(incoming());
+      allow update: if false; // Favorites are direct toggle (create/delete)
+      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // 7. Reviews collection
+    match /reviews/{reviewId} {
+      allow read: if true; // Reviews are public to see
+      allow create: if isSignedIn() && isValidReview(incoming());
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (isSignedIn() && existing().userName == request.auth.token.name);
+    }
+  }
+}

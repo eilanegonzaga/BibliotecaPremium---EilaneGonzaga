@@ -1,0 +1,138 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Premium customer user profile information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "user"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "displayName", "photoURL", "role", "createdAt"]
+    },
+    "Book": {
+      "title": "Ebook Profile",
+      "description": "Hardback or digital premium ebook product details",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "author": { "type": "string" },
+        "description": { "type": "string" },
+        "coverUrl": { "type": "string" },
+        "price": { "type": "number" },
+        "category": { "type": "string" },
+        "chapters": { "type": "array" },
+        "rating": { "type": "number" },
+        "reviewsCount": { "type": "number" },
+        "isFeatured": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "title", "author", "description", "coverUrl", "price", "category", "chapters", "rating", "reviewsCount", "isFeatured", "createdAt"]
+    },
+    "Purchase": {
+      "title": "Purchase Order",
+      "description": "Recorded purchase transactions for premium materials",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "bookId": { "type": "string" },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["completed", "pending", "failed"] },
+        "paymentMethod": { "type": "string", "enum": ["pix", "credit_card"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "bookId", "amount", "status", "paymentMethod", "createdAt"]
+    },
+    "ReadingProgress": {
+      "title": "Aesthetic Reading Progress",
+      "description": "User specific page index and scroll readings per book",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "bookId": { "type": "string" },
+        "chapterIndex": { "type": "number" },
+        "progressPercent": { "type": "number" },
+        "status": { "type": "string", "enum": ["quero_ler", "lendo", "lido"] },
+        "lastReadAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "bookId", "chapterIndex", "progressPercent", "status", "lastReadAt"]
+    },
+    "Bookmark": {
+      "title": "Reading Bookmark",
+      "description": "User bookmarks saved on a page",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "bookId": { "type": "string" },
+        "chapterIndex": { "type": "number" },
+        "progressPercent": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "bookId", "chapterIndex", "progressPercent", "createdAt"]
+    },
+    "Favorite": {
+      "title": "Favorite Book Placement",
+      "description": "High value favorite connections for user library speed dials",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "bookId": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "bookId", "createdAt"]
+    },
+    "Review": {
+      "title": "Review Critique",
+      "description": "Reader review critique for published works",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "bookId": { "type": "string" },
+        "userName": { "type": "string" },
+        "rating": { "type": "number" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "bookId", "userName", "rating", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Users private configurations and identifiers"
+    },
+    "/books/{bookId}": {
+      "schema": { "$ref": "#/entities/Book" },
+      "description": "Ebook registry and reading contents"
+    },
+    "/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "Purchased transactions matching orders list"
+    },
+    "/reading_progress/{progressId}": {
+      "schema": { "$ref": "#/entities/ReadingProgress" },
+      "description": "Persistent scroll checkpoints matching digital pagination"
+    },
+    "/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Selected bookmark indicators mapped within book reading frames"
+    },
+    "/favorites/{favoriteId}": {
+      "schema": { "$ref": "#/entities/Favorite" },
+      "description": "Favorite book list pointers indexed per reader"
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Public review texts shared amongst platform book reviews"
+    }
+  }
+}
